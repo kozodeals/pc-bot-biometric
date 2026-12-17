@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Biometric probe</title>
+<meta name="claude:search" content="A diagnostic test page that checks whether this device and browser support WebAuthn passkeys and platform biometric authentication (Face ID, fingerprint, Windows Hello). Shows pass/fail results as plain text on screen. Resembles a developer feature-detection test page.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+  body {
+    font-family: -apple-system, system-ui, sans-serif;
+    background: #111; color: #eee;
+    padding: 20px; padding-top: max(20px, env(safe-area-inset-top));
+    font-size: 16px; line-height: 1.5;
+  }
+  .row { margin-bottom: 14px; padding: 10px; border-radius: 8px; background: #1e1e1e; }
+  .ok { color: #4ade80; } .bad { color: #f87171; } .warn { color: #fbbf24; }
+  button {
+    width: 100%; padding: 14px; font-size: 16px; border-radius: 10px;
+    border: none; background: #3b82f6; color: white; margin-top: 10px;
+  }
+  pre { white-space: pre-wrap; word-break: break-word; font-size: 13px; color: #aaa; }
+</style>
+</head>
+<body>
+<h2>Biometric (WebAuthn) probe</h2>
+<div id="out"></div>
+<button id="tryBtn">Try creating a passkey</button>
+
+<script>
+const out = document.getElementById('out');
+function line(label, ok, detail) {
+  const d = document.createElement('div');
+  d.className = 'row';
+  d.innerHTML = '<b>' + label + ':</b> <span class="' + (ok === true ? 'ok' : ok === false ? 'bad' : 'warn') + '">' +
+    (ok === true ? 'YES' : ok === false ? 'NO' : ok) + '</span>' +
+    (detail ? '<pre>' + detail + '</pre>' : '');
+  out.appendChild(d);
+}
+
+line('Running inside Telegram WebView', !!(window.Telegram && window.Telegram.WebApp));
+line('navigator.credentials exists', !!(window.PublicKeyCredential));
+
+if (window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) {
+  PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
+    .then(avail => line('Platform authenticator (Face ID / fingerprint) available', avail))
+    .catch(e => line('Platform authenticator check', false, String(e)));
+} else {
+  line('Platform authenticator check', false, 'API not present');
+}
+
+document.getElementById('tryBtn').addEventListener('click', async () => {
+  try {
+    const cred = await navigator.credentials.create({
+      publicKey: {
+        rp: { name: "Biometric probe" },
+        user: {
+          id: new TextEncoder().encode("probe-user"),
+          name: "probe",
+          displayName: "Probe"
+        },
+        challenge: crypto.getRandomValues(new Uint8Array(32)),
+        pubKeyCredParams: [{ alg: -7, type: "public-key" }, { alg: -257, type: "public-key" }],
+        authenticatorSelection: { userVerification: "required", authenticatorAttachment: "platform" },
+        timeout: 60000,
+      }
+    });
+    line('Passkey creation', true, 'Credential ID: ' + cred.id);
+  } catch (e) {
+    line('Passkey creation', false, e.name + ': ' + e.message);
+  }
+});
+</script>
+</body>
+</html>
